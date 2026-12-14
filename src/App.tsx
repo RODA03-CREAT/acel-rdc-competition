@@ -235,13 +235,15 @@ function PublicCompetition({
   const [clock, setClock] = useState(Date.now());
   const focusId = new URLSearchParams(window.location.search).get("c");
   const selectedPackage = PRICE_PACKAGES.find((item) => item.votes === selectedPackageVotes);
-  const supportMessage = [
-    supportTarget
-      ? `Bonjour, je souhaite soutenir ${supportTarget.number ? `${supportTarget.number} ` : ""}${supportTarget.name} pour la ${STAGES.find((item) => item.id === supportTarget.stage)?.label ?? supportTarget.stage}.`
-      : "Bonjour, je souhaite soutenir le concours ACEL-RDC.",
-    selectedPackage ? `Forfait choisi : ${selectedPackage.votes} voix (${formatFc(selectedPackage.price)}).` : "",
-    "J’ai payé via M-Pesa et joins la preuve.",
-  ].filter(Boolean).join(" ");
+  const supportMessage = supportTarget
+    ? [
+      `Bonjour, je souhaite soutenir ${supportTarget.number ? `${supportTarget.number} ` : ""}${supportTarget.name} pour la ${STAGES.find((item) => item.id === supportTarget.stage)?.label ?? supportTarget.stage}.`,
+      selectedPackage ? `Forfait choisi : ${selectedPackage.votes} voix (${formatFc(selectedPackage.price)}).` : "",
+      "Après paiement manuel via M-Pesa, je vous transmettrai la preuve.",
+    ].filter(Boolean).join(" ")
+    : selectedPackage
+      ? `Bonjour, je souhaite des renseignements sur le forfait ${selectedPackage.votes} voix (${formatFc(selectedPackage.price)}) du concours ACEL-RDC.`
+      : "Bonjour, j’ai une question au sujet du concours ACEL-RDC.";
   const whatsappUrl = new URL(WHATSAPP);
   whatsappUrl.searchParams.set("text", supportMessage);
 
