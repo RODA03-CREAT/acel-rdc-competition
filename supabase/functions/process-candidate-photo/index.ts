@@ -60,9 +60,12 @@ Deno.serve(async (request) => {
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!authorization || !supabaseUrl || !anonKey || !serviceRoleKey) {
+  if (!authorization) {
+    return respond({ code: "authentication_required" }, 401);
+  }
+  if (!supabaseUrl || !anonKey || !serviceRoleKey) {
     console.error(
-      "Candidate photo endpoint is missing authentication or server configuration.",
+      "Candidate photo endpoint is missing server configuration.",
     );
     return respond({ code: "server_configuration_error" }, 503);
   }
