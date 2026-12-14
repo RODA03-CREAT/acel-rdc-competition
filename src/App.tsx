@@ -28,7 +28,7 @@ import { dateTimeInZone, localDateTimeInZone } from "./lib/time";
 import { buildXlsx } from "./lib/xlsx";
 
 const LOGO_URL = `${import.meta.env.BASE_URL}acel-rdc-logo.jpg`;
-const WHATSAPP = "https://wa.me/243986560676";
+const WHATSAPP = "https://wa.me/243986566076";
 const STAGES: { id: Stage; label: string }[] = [
   { id: "semifinal", label: "Demi-finale" },
   { id: "final", label: "Finale" },
