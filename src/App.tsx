@@ -995,7 +995,12 @@ function AdminCandidates({
       p_status: status,
       p_reason: reasons[candidate.id] ?? "",
     });
-    if (error) { setFailure(error.message); return; }
+    if (error) {
+      setFailure(error.message === "invalid_status_or_reason"
+        ? "Pour modifier le statut, saisissez un motif de 5 à 500 caractères."
+        : error.message);
+      return;
+    }
     setNotice(`${candidate.name} : statut « ${statusLabels[status]} » enregistré.${data ? ` Numéro : ${data}` : ""}`);
     await onReload();
   };
@@ -1020,8 +1025,9 @@ function AdminCandidates({
               <td>{formatDate(candidate.createdAt)}</td>
               <td>
                 <span className={`status-pill status-${candidate.status}`}>{statusLabels[candidate.status]}</span>
-                <input className="reason-input" placeholder="Motif obligatoire" value={reasons[candidate.id] ?? ""} onChange={(event) => setReasons({ ...reasons, [candidate.id]: event.target.value })} />
-                <select className="compact-select" value={candidate.status} onChange={(event) => void changeStatus(candidate, event.target.value as CandidateStatus)}>
+                <input className="reason-input" placeholder="Motif obligatoire" value={reasons[candidate.id] ?? ""} maxLength={500} onChange={(event) => setReasons({ ...reasons, [candidate.id]: event.target.value })} />
+                <small className="reason-hint">Motif de 5 à 500 caractères requis avant le changement.</small>
+                <select className="compact-select" value={candidate.status} disabled={(reasons[candidate.id] ?? "").trim().length < 5} onChange={(event) => void changeStatus(candidate, event.target.value as CandidateStatus)}>
                   {Object.entries(statusLabels).filter(([id]) => id !== "pending").map(([id, label]) => <option key={id} value={id}>{label}</option>)}
                 </select>
               </td>
