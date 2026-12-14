@@ -26,8 +26,7 @@ import { rankByDiscipline } from "./lib/ranking";
 import { dateTimeInZone, localDateTimeInZone } from "./lib/time";
 import { buildXlsx } from "./lib/xlsx";
 
-const LOGO_URL =
-  "https://raw.githubusercontent.com/RODA03-CREAT/trempin-visuals/roda03-creat-affiche-concours/assets/acel-rdc-logo.jpg";
+const LOGO_URL = `${import.meta.env.BASE_URL}acel-rdc-logo.jpg`;
 const WHATSAPP = "https://wa.me/243986560676";
 const STAGES: { id: Stage; label: string }[] = [
   { id: "semifinal", label: "Demi-finale" },

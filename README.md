@@ -8,7 +8,7 @@ L’interface, les migrations et la fonction de lecture publique sont préparée
 
 Les étapes de demi-finale et de finale ont des compteurs distincts. Aucune valeur n’est transférée automatiquement. L’import/export de preuves de paiement est volontairement absent : aucune preuve ne doit être déposée sur le site.
 
-Le logo officiel affiché utilise bien le fichier JPG public fourni par l’ancien dépôt, mais il est actuellement chargé depuis son URL source et n’est pas encore copié comme binaire dans ce dépôt.
+Le logo officiel ACEL-RDC est inclus dans `public/acel-rdc-logo.jpg` et chargé localement, sans dépendance au dépôt source.
 
 ## Développement local
 
