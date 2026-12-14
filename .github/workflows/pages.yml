@@ -3,6 +3,14 @@ name: Deploy static site to GitHub Pages
 on:
   push:
     branches: [roda03-creat-plateforme-vote-acel]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "index.html"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.ts"
+      - "tsconfig*.json"
   workflow_dispatch:
 
 permissions:
