@@ -1054,7 +1054,7 @@ function AdminWorkspace() {
         <div className="admin-content">
           {tab === "overview" && <AdminOverview candidates={candidates} ledger={ledger} rounds={rounds} onOpen={setTab} />}
           {tab === "candidates" && <AdminCandidates candidates={candidates} setNotice={setNotice} setFailure={setFailure} onReload={reload} />}
-          {tab === "scores" && <AdminScores candidates={candidates} ledger={ledger} setNotice={setNotice} setFailure={setFailure} onReload={reload} />}
+          {tab === "scores" && <AdminScores candidates={candidates} ledger={ledger} rounds={rounds} setNotice={setNotice} setFailure={setFailure} onReload={reload} onOpenPlanning={() => setTab("planning")} />}
           {tab === "planning" && <AdminPlanning candidates={candidates} rounds={rounds} setNotice={setNotice} setFailure={setFailure} onReload={reload} />}
           {tab === "jury" && <AdminJury candidates={candidates} setNotice={setNotice} setFailure={setFailure} onReload={reload} />}
           {tab === "results" && <AdminResults candidates={candidates} setNotice={setNotice} setFailure={setFailure} onReload={reload} />}
@@ -1294,15 +1294,19 @@ function AdminCandidates({
 function AdminScores({
   candidates,
   ledger,
+  rounds,
   setNotice,
   setFailure,
   onReload,
+  onOpenPlanning,
 }: {
   candidates: AdminCandidate[];
   ledger: LedgerEntry[];
+  rounds: RoundSetting[];
   setNotice: (text: string) => void;
   setFailure: (text: string) => void;
   onReload: () => Promise<void>;
+  onOpenPlanning: () => void;
 }) {
   const [stage, setStage] = useState<Stage>("semifinal");
   const [kind, setKind] = useState<"votes" | "tickets">("votes");
@@ -1311,6 +1315,18 @@ function AdminScores({
   const [reference, setReference] = useState("");
   const [reason, setReason] = useState("");
   const [closedCorrection, setClosedCorrection] = useState(false);
+  const selectedCandidate = candidates.find((candidate) => candidate.id === candidateId);
+  const round = rounds.find((item) => item.stage === stage);
+  const performanceAt = selectedCandidate
+    ? stage === "semifinal" ? selectedCandidate.performanceSemifinal : selectedCandidate.performanceFinal
+    : null;
+  const voteBlockReason = kind !== "votes" || !selectedCandidate
+    ? ""
+    : !round?.opensAt || !round.closesAt
+      ? `Aucune période n’est configurée pour la ${stageLabel(stage).toLowerCase()}.`
+      : !performanceAt
+        ? `Aucune prestation n’est planifiée pour ${selectedCandidate.name} à cette étape.`
+        : "";
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!supabase) return;
@@ -1324,18 +1340,28 @@ function AdminScores({
       p_reason: reason.trim(),
       p_allow_closed_correction: closedCorrection,
     });
-    if (error) { setFailure(error.message); return; }
+    if (error) {
+      const knownErrors: Record<string, string> = {
+        schedule_required: "Horaire manquant : configurez d’abord la période de vote et la prestation du candidat dans Calendrier.",
+        round_window_required: "Période de vote incomplète : définissez son ouverture et sa clôture dans Calendrier.",
+        voting_not_open: "La période de vote n’est pas encore ouverte.",
+        voting_closed: "La période est clôturée. Cochez la correction exceptionnelle uniquement si elle est justifiée.",
+      };
+      setFailure(knownErrors[error.message] ?? error.message);
+      return;
+    }
     setNotice(`${kind === "votes" ? "Voix" : "Billets"} mis à jour. L’opération est inscrite dans l’historique immuable.`);
     setDelta(""); setReference(""); setReason(""); setClosedCorrection(false);
     await onReload();
   };
   return (
     <div className="admin-pane">
-      <div className="pane-heading"><div><h2>Voix & billets</h2><p>Saisies manuelles après vérification. Tout retrait ou correction exige un motif.</p></div></div>
+      <div className="pane-heading"><div><h2>Voix & billets</h2><p>Saisies manuelles après vérification. Les voix exigent un calendrier configuré; les billets restent indépendants. Tout retrait ou correction exige un motif.</p></div></div>
       <div className="split-admin">
         <div className="admin-panel">
           <div className="panel-title"><Vote size={17} /><h3>Enregistrer une opération</h3></div>
           <form className="form-grid compact-form" onSubmit={(event) => void submit(event)}>
+            {voteBlockReason && <div className="notice notice-warn full-span"><CircleAlert size={17} /><div><span>{voteBlockReason}</span><button type="button" className="link-button" onClick={onOpenPlanning}>Ouvrir le calendrier <ArrowRight size={14} /></button></div></div>}
             <label className="full-span">Candidat<select value={candidateId} onChange={(event) => setCandidateId(event.target.value)} required><option value="">Choisir un candidat</option>{candidates.filter((candidate) => ["approved", "competing", "finalist"].includes(candidate.status)).map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.number ?? "—"} · {candidate.name}</option>)}</select></label>
             <label>Étape<select value={stage} onChange={(event) => setStage(event.target.value as Stage)}>{STAGES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
             <label>Type<select value={kind} onChange={(event) => setKind(event.target.value as "votes" | "tickets")}><option value="votes">Voix</option><option value="tickets">Billets</option></select></label>
@@ -1343,7 +1369,7 @@ function AdminScores({
             <label className="full-span">Référence M-Pesa <span className="optional">(facultative, mais unique)</span><input value={reference} onChange={(event) => setReference(event.target.value)} maxLength={120} /></label>
             <label className="full-span">Motif de vérification / correction<textarea required minLength={5} maxLength={500} rows={3} value={reason} onChange={(event) => setReason(event.target.value)} /><small>Motif de 5 à 500 caractères requis.</small></label>
             <label className="full-span check-label"><input type="checkbox" checked={closedCorrection} onChange={(event) => setClosedCorrection(event.target.checked)} /> Correction exceptionnelle après la clôture (motif obligatoire et auditée)</label>
-            <button className="button button-gold full-span" disabled={!candidateId || !delta.trim() || !Number.isInteger(Number(delta)) || Number(delta) === 0 || reason.trim().length < 5}>Enregistrer l’opération <Check size={16} /></button>
+            <button className="button button-gold full-span" disabled={!candidateId || !delta.trim() || !Number.isInteger(Number(delta)) || Number(delta) === 0 || reason.trim().length < 5 || Boolean(voteBlockReason)}>Enregistrer l’opération <Check size={16} /></button>
           </form>
         </div>
         <div className="admin-panel score-rates">
