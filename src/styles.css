@@ -96,9 +96,14 @@ a { color: inherit; }
 .metric-label, .metric-sub { display: flex; justify-content: space-between; align-items: center; }
 .metric-label { font-size: 10px; color: #8590a1; }
 .metric-label strong { color: var(--navy); font-size: 16px; }
+.candidate-score-breakdown { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.candidate-score-breakdown > div { display: flex; flex-direction: column; gap: 4px; padding: 9px 10px; border: 1px solid #eff1f5; border-radius: 6px; background: #fcfcfd; }
+.candidate-score-breakdown small { color: #8c96a6; font-size: 9px; }
+.candidate-score-breakdown strong, .metric-sub strong { color: var(--navy); font-size: 11px; }
 .progress-track { height: 5px; border-radius: 5px; background: #eff1f4; margin: 9px 0 6px; overflow: hidden; }
 .progress-track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #c59a46, #ebcc80); }
 .metric-sub { color: #9aa4b3; font-size: 9px; }
+.candidate-vote-cta { width: 100%; min-height: 38px; margin-bottom: 10px; }
 .candidate-points { display: flex; justify-content: space-between; gap: 10px; padding: 12px 0; }
 .candidate-points > div { display: flex; flex-direction: column; gap: 3px; }
 .candidate-points small { color: #8c96a6; font-size: 9px; }
@@ -169,6 +174,11 @@ table { border-collapse: collapse; width: 100%; }
 .package-row { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #f0f1f5; font-size: 11px; color: #758096; }
 .package-row strong { color: var(--navy); }
 .package-row b { color: var(--navy); }
+.package-choice { width: 100%; border-left: 0; border-right: 0; border-top: 0; background: transparent; text-align: left; cursor: pointer; }
+.package-choice:hover, .package-choice.selected { background: #fbf7eb; }
+.package-selection-note { display: block; margin-top: 10px; color: #8a7140; font-size: 10px; }
+.support-candidate-note { display: flex; flex-direction: column; gap: 4px; margin: 15px 0; padding: 12px; border: 1px solid #eee4c6; border-radius: 7px; background: #fffcf2; color: #6b5831; font-size: 11px; }
+.support-candidate-note span { color: #8b95a5; font-size: 10px; }
 .package-foot { display: flex; align-items: center; gap: 7px; color: #718b7f; font-size: 9px; padding-top: 14px; }
 
 .portal-section { min-height: 67vh; }

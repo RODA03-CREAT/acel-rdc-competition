@@ -56,6 +56,18 @@ type PublicCandidate = {
   final?: StageSummary;
   performances?: Partial<Record<Stage, string | null>>;
 };
+type SupportTarget = { id: string; name: string; number?: string; stage: Stage };
+type CandidatePortalProfile = {
+  id: string;
+  name: string;
+  number: string | null;
+  requestedNumber: string | null;
+  discipline: Discipline;
+  bio: string;
+  phone: string;
+  photoPath: string | null;
+  status: CandidateStatus;
+};
 type OfficialEntry = {
   rank: number;
   candidateId: string;
@@ -216,10 +228,33 @@ function PublicCompetition({
   onRefresh: () => void;
 }) {
   const [discipline, setDiscipline] = useState<"all" | Discipline>("all");
+  const [supportTarget, setSupportTarget] = useState<SupportTarget | null>(null);
+  const [selectedPackageVotes, setSelectedPackageVotes] = useState<number | null>(null);
   const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
   const [photoError, setPhotoError] = useState("");
   const [clock, setClock] = useState(Date.now());
   const focusId = new URLSearchParams(window.location.search).get("c");
+  const selectedPackage = PRICE_PACKAGES.find((item) => item.votes === selectedPackageVotes);
+  const supportMessage = [
+    supportTarget
+      ? `Bonjour, je souhaite soutenir ${supportTarget.number ? `${supportTarget.number} ` : ""}${supportTarget.name} pour la ${STAGES.find((item) => item.id === supportTarget.stage)?.label ?? supportTarget.stage}.`
+      : "Bonjour, je souhaite soutenir le concours ACEL-RDC.",
+    selectedPackage ? `Forfait choisi : ${selectedPackage.votes} voix (${formatFc(selectedPackage.price)}).` : "",
+    "J’ai payé via M-Pesa et joins la preuve.",
+  ].filter(Boolean).join(" ");
+  const whatsappUrl = new URL(WHATSAPP);
+  whatsappUrl.searchParams.set("text", supportMessage);
+
+  const selectSupportTarget = (candidate: PublicCandidate, candidateStage: Stage) => {
+    setSupportTarget({
+      id: candidate.id,
+      name: candidate.name,
+      number: candidate.number,
+      stage: candidateStage,
+    });
+    setSelectedPackageVotes(null);
+    document.getElementById("voter")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   useEffect(() => {
     const timer = window.setInterval(() => setClock(Date.now()), 30_000);
@@ -320,6 +355,7 @@ function PublicCompetition({
               official={published?.entries}
               clock={clock}
               roundCloseAt={data?.stages.find((item) => item.stage === stage)?.closesAt ?? null}
+              onSupportCandidate={selectSupportTarget}
             />
             {photoError && <div className="notice notice-warn"><CircleAlert size={17} />{photoError}</div>}
             {error && <div className="notice notice-warn"><CircleAlert size={17} />{error}</div>}
@@ -333,23 +369,36 @@ function PublicCompetition({
           <span className="eyebrow muted">Soutenir un talent</span>
           <h2>Votre soutien compte.<br /><span>Le geste est manuel.</span></h2>
           <p>Choisissez un forfait, payez vous-même via M-Pesa, puis envoyez votre preuve sur WhatsApp. Après vérification, l’administration attribue vos voix au candidat et à l’étape choisis.</p>
+          {supportTarget && (
+            <div className="support-candidate-note">
+              <strong>Vous soutenez {supportTarget.number ? `${supportTarget.number} · ` : ""}{supportTarget.name}</strong>
+              <span>{STAGES.find((item) => item.id === supportTarget.stage)?.label}</span>
+            </div>
+          )}
           <div className="payment-instructions">
             <div className="payment-badge"><span>M-Pesa RDC</span><strong>081 516 9891</strong><small>Titulaire : Jean Nkitabato</small></div>
             <div className="payment-badge whatsapp"><span>Preuve & questions</span><strong>098 656 6076</strong><small>WhatsApp de l’organisation</small></div>
           </div>
-          <a className="button button-dark" href={WHATSAPP} target="_blank" rel="noreferrer">Contacter sur WhatsApp <ExternalLink size={16} /></a>
+          {supportTarget && !selectedPackage ? (
+            <button className="button button-dark" type="button" disabled>Choisissez d’abord un forfait</button>
+          ) : (
+            <a className="button button-dark" href={whatsappUrl.toString()} target="_blank" rel="noreferrer">
+              {supportTarget ? "Envoyer la preuve sur WhatsApp" : "Contacter sur WhatsApp"} <ExternalLink size={16} />
+            </a>
+          )}
           <p className="small-note">Aucun paiement ni vote n’est traité automatiquement sur ce site. Ne transmettez jamais votre code PIN M-Pesa.</p>
         </div>
         <div className="package-panel">
           <div className="package-title"><Ticket size={18} /><strong>Forfaits de soutien</strong><span>par étape</span></div>
           <div className="package-list">
             {PRICE_PACKAGES.map((item) => (
-              <div className="package-row" key={item.votes}>
+              <button type="button" className={`package-row package-choice${selectedPackageVotes === item.votes ? " selected" : ""}`} key={item.votes} onClick={() => setSelectedPackageVotes(item.votes)}>
                 <span><strong>{item.votes}</strong> {item.votes === 1 ? "voix" : "voix"}</span>
                 <b>{formatFc(item.price)}</b>
-              </div>
+              </button>
             ))}
           </div>
+          {supportTarget && <small className="package-selection-note">{selectedPackage ? `Forfait choisi : ${selectedPackage.votes} voix · ${formatFc(selectedPackage.price)}.` : "Choisissez un forfait avant de contacter WhatsApp."}</small>}
           <div className="package-foot"><ShieldCheck size={16} /> Les compteurs ne changent qu’après validation administrative.</div>
         </div>
       </section>
@@ -365,6 +414,7 @@ function CandidateGrid({
   official,
   clock,
   roundCloseAt,
+  onSupportCandidate,
 }: {
   candidates: PublicCandidate[];
   stage: Stage;
@@ -373,6 +423,7 @@ function CandidateGrid({
   official?: OfficialEntry[];
   clock: number;
   roundCloseAt: string | null;
+  onSupportCandidate: (candidate: PublicCandidate, stage: Stage) => void;
 }) {
   const candidatesWithRank = useMemo(() => {
     const entries = candidates.map((candidate) => {
@@ -408,6 +459,7 @@ function CandidateGrid({
           stage={stage}
           now={clock}
           roundCloseAt={roundCloseAt}
+          onSupportCandidate={onSupportCandidate}
         />
       ))}
     </div>
@@ -424,6 +476,7 @@ function CandidateCard({
   stage,
   now,
   roundCloseAt,
+  onSupportCandidate,
 }: {
   candidate: PublicCandidate;
   stats?: StageSummary;
@@ -434,6 +487,7 @@ function CandidateCard({
   stage: Stage;
   now: number;
   roundCloseAt: string | null;
+  onSupportCandidate: (candidate: PublicCandidate, stage: Stage) => void;
 }) {
   if (candidate.status === "eliminated") {
     return (
@@ -443,7 +497,7 @@ function CandidateCard({
     );
   }
   const statsSafe = stats ?? { votes: 0, tickets: 0, ...scoreSummary(0, 0) };
-  const progress = statsSafe.voteProgress;
+  const progress = Math.min(100, (statsSafe.provisionalPoints / 50) * 100);
   const performance = candidate.performances?.[stage];
   const performanceDeadline = performance ? Date.parse(performance) + 15 * 60_000 : NaN;
   const stageDeadline = roundCloseAt ? Date.parse(roundCloseAt) : NaN;
@@ -468,15 +522,21 @@ function CandidateCard({
       </div>
       {candidate.bio && <p className="candidate-bio">{candidate.bio}</p>}
       <div className="candidate-votes">
-        <div className="metric-label"><span>Voix</span><strong>{new Intl.NumberFormat("fr-FR").format(statsSafe.votes)}</strong></div>
+        <div className="candidate-score-breakdown">
+          <div><small>Voix · /20</small><strong>{statsSafe.votePoints.toFixed(2)} pts</strong></div>
+          <div><small>Billets · /30</small><strong>{statsSafe.ticketPoints.toFixed(2)} pts</strong></div>
+        </div>
         <div className="progress-track"><span style={{ width: `${progress}%` }} /></div>
-        <div className="metric-sub"><span>{Math.round(progress)} % vers 500 voix</span><span>{new Intl.NumberFormat("fr-FR").format(statsSafe.tickets)} billets</span></div>
+        <div className="metric-sub"><span>Progression générale</span><strong>{statsSafe.provisionalPoints.toFixed(2)} / 50 pts</strong></div>
       </div>
       <div className="candidate-points">
-        <div><small>Provisoire · /50</small><strong>{statsSafe.provisionalPoints.toFixed(2)} <em>pts</em></strong></div>
-        <div className="official-points"><small>{officialEntry ? "Officiel · /100" : "Jury · /50"}</small><strong>{officialEntry ? `${officialEntry.totalPoints.toFixed(2)} pts` : "Non publié"}</strong></div>
+        <div><small>Jury · /50</small><strong>{officialEntry?.juryPoints !== null && officialEntry?.juryPoints !== undefined ? `${officialEntry.juryPoints.toFixed(2)} pts` : "En attente"}</strong></div>
+        {officialEntry && <div className="official-points"><small>Total officiel · /100</small><strong>{officialEntry.totalPoints.toFixed(2)} pts</strong></div>}
       </div>
       {remaining !== null && <div className="countdown"><Clock3 size={14} />{remaining ? `Fin des voix dans ${formatRemaining(remaining)}` : "Période de vote terminée"}</div>}
+      <button className="button button-gold candidate-vote-cta" onClick={() => onSupportCandidate(candidate, stage)}>
+        <Vote size={15} /> Voter pour ce candidat
+      </button>
       <div className="candidate-card-bottom">
         <span className={`status-pill status-${candidate.status}`}>{statusLabels[candidate.status]}</span>
         <details className="share-details">
@@ -528,10 +588,11 @@ function SetupNotice() {
 
 function CandidatePortal() {
   const [sessionUser, setSessionUser] = useState<{ id: string; email?: string } | null>(null);
-  const [profile, setProfile] = useState<{ id: string; name: string; number: string | null; status: CandidateStatus } | null>(null);
+  const [profile, setProfile] = useState<CandidatePortalProfile | null>(null);
   const [formMode, setFormMode] = useState<"register" | "login">("register");
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [editingProfile, setEditingProfile] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [photo, setPhoto] = useState<File | null>(null);
@@ -560,7 +621,7 @@ function CandidatePortal() {
         setError(`Impossible d’actualiser le profil : ${resultError.message}`);
         return;
       }
-      setProfile(data as { id: string; name: string; number: string | null; status: CandidateStatus } | null);
+      setProfile(data as CandidatePortalProfile | null);
     } catch (reason: unknown) {
       setError(reason instanceof Error ? reason.message : "Impossible d’actualiser le profil.");
     } finally {
@@ -613,6 +674,7 @@ function CandidatePortal() {
         p_discipline: String(form.get("discipline") ?? ""),
         p_bio: String(form.get("bio") ?? "").trim(),
         p_phone: String(form.get("phone") ?? "").trim(),
+        p_requested_candidate_number: String(form.get("requestedNumber") ?? "").trim() || null,
       });
       if (createError) throw createError;
       const candidateId = data as string;
@@ -628,10 +690,59 @@ function CandidatePortal() {
           photoWarning = reason instanceof Error ? ` La photo n’a pas pu être ajoutée : ${reason.message}` : " La photo n’a pas pu être ajoutée.";
         }
       }
-      setProfile({ id: candidateId, name: String(form.get("fullName") ?? ""), number: null, status: "pending" });
+      setProfile({
+        id: candidateId,
+        name: String(form.get("fullName") ?? ""),
+        number: null,
+        requestedNumber: String(form.get("requestedNumber") ?? "").trim() || null,
+        discipline: String(form.get("discipline") ?? "") as Discipline,
+        bio: String(form.get("bio") ?? "").trim(),
+        phone: String(form.get("phone") ?? "").trim(),
+        photoPath: null,
+        status: "pending",
+      });
       setMessage(`Candidature envoyée. Elle sera visible publiquement après validation par l’administration.${photoWarning}`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "La candidature n’a pas pu être enregistrée.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const updateProfile = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!supabase || !sessionUser || !profile) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    const form = new FormData(event.currentTarget);
+    try {
+      const { error: updateError } = await supabase.rpc("candidate_update_profile", {
+        p_full_name: String(form.get("fullName") ?? "").trim(),
+        p_bio: String(form.get("bio") ?? "").trim(),
+        p_phone: String(form.get("phone") ?? "").trim(),
+      });
+      if (updateError) throw updateError;
+
+      let photoWarning = "";
+      if (photo) {
+        try {
+          const compressed = await compressProfilePhoto(photo);
+          const body = new FormData();
+          body.set("photo", compressed, "profil.jpg");
+          const { error: photoError } = await supabase.functions.invoke("process-candidate-photo", { body });
+          if (photoError) throw photoError;
+        } catch (reason) {
+          photoWarning = reason instanceof Error ? ` Les autres informations sont enregistrées, mais la photo n’a pas pu être mise à jour : ${reason.message}` : " Les autres informations sont enregistrées, mais la photo n’a pas pu être mise à jour.";
+        }
+      }
+
+      setMessage(`Profil mis à jour.${photoWarning}`);
+      setPhoto(null);
+      setEditingProfile(false);
+      await refreshProfile();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "La mise à jour du profil a échoué.");
     } finally {
       setBusy(false);
     }
@@ -652,6 +763,7 @@ function CandidatePortal() {
           <span className={`status-pill status-${profile.status}`}>{statusLabels[profile.status]}</span>
           <h3>{profile.name}</h3>
           {profile.number && <p>Numéro officiel : <strong>{profile.number}</strong></p>}
+          {profile.requestedNumber && <p>Numéro proposé : <strong>{profile.requestedNumber}</strong> · à vérifier par l’administration</p>}
           <p>{candidateStatusGuidance[profile.status]}</p>
           <button className="button button-quiet" onClick={() => void refreshProfile()} disabled={refreshing}>
             <RefreshCw size={15} className={refreshing ? "spin" : ""} /> {refreshing ? "Actualisation…" : "Actualiser mon espace"}
@@ -661,6 +773,19 @@ function CandidatePortal() {
               {profile.status === "eliminated" ? "Voir mon statut public" : "Voir mon profil public"} <ArrowRight size={15} />
             </a>
           )}
+          {editingProfile ? (
+            <form className="form-grid candidate-edit-form" onSubmit={(event) => void updateProfile(event)}>
+              <label className="full-span">Nom affiché<input required name="fullName" minLength={2} maxLength={120} defaultValue={profile.name} /></label>
+              <label className="full-span">Courte biographie<textarea name="bio" maxLength={500} rows={4} defaultValue={profile.bio} /></label>
+              <label className="full-span">Téléphone privé<input required name="phone" type="tel" minLength={6} maxLength={32} defaultValue={profile.phone} /></label>
+              <label className="full-span">Photo de profil<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setPhoto(event.target.files?.[0] ?? null)} /><small>La photo est vérifiée et recompressée côté serveur.</small></label>
+              <small className="full-span">Le numéro ACEL et la discipline sont contrôlés par l’administration. Une proposition de numéro ne devient officielle qu’après vérification.</small>
+              <button className="button button-gold full-span" disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer mes modifications"}</button>
+              <button className="button button-quiet full-span" type="button" disabled={busy} onClick={() => { setEditingProfile(false); setPhoto(null); }}>Annuler</button>
+            </form>
+          ) : profile.status !== "disabled" ? (
+            <button className="button button-quiet" onClick={() => setEditingProfile(true)}>Modifier mon profil</button>
+          ) : null}
           <button className="button button-quiet" onClick={async () => { await supabase?.auth.signOut(); setProfile(null); }}>Se déconnecter <LogOut size={15} /></button>
         </div>
       ) : sessionUser ? (
@@ -672,6 +797,7 @@ function CandidatePortal() {
             <label className="full-span">Courte biographie<textarea name="bio" maxLength={500} rows={4} placeholder="Présentez votre démarche en quelques phrases." /></label>
             <label>Téléphone privé<input required name="phone" type="tel" maxLength={32} autoComplete="tel" /></label>
             <label>Photo de profil<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setPhoto(event.target.files?.[0] ?? null)} /><small>JPG, PNG ou WebP · jusqu’à 10 Mo; validation et recompression côté serveur</small></label>
+            <label className="full-span">Numéro public souhaité (facultatif)<input name="requestedNumber" maxLength={32} pattern="[A-Za-z0-9][A-Za-z0-9._/-]{0,31}" placeholder="Ex. ACEL-25" /><small>Un numéro officiel est confirmé par l’administration; elle peut retenir votre proposition ou la modifier.</small></label>
             <button className="button button-gold full-span" disabled={busy}>{busy ? "Envoi…" : "Soumettre ma candidature"} <ArrowRight size={16} /></button>
           </form>
           <button className="link-button" onClick={async () => { await supabase?.auth.signOut(); setSessionUser(null); }}>Se déconnecter</button>
@@ -697,6 +823,7 @@ function CandidatePortal() {
 type AdminCandidate = {
   id: string;
   number: string | null;
+  requestedNumber: string | null;
   name: string;
   discipline: Discipline;
   bio: string;
@@ -986,6 +1113,9 @@ function AdminCandidates({
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [selectedStatuses, setSelectedStatuses] = useState<Record<string, CandidateStatus>>({});
   const [savingCandidateId, setSavingCandidateId] = useState<string | null>(null);
+  const [candidateNumbers, setCandidateNumbers] = useState<Record<string, string>>({});
+  const [numberReasons, setNumberReasons] = useState<Record<string, string>>({});
+  const [savingNumberId, setSavingNumberId] = useState<string | null>(null);
   const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
   const [photoFailure, setPhotoFailure] = useState("");
   useEffect(() => {
@@ -1006,6 +1136,36 @@ function AdminCandidates({
     return () => { active = false; };
   }, [candidates]);
   const filtered = candidates.filter((candidate) => filter === "all" || candidate.status === filter);
+  const saveCandidateNumber = async (candidate: AdminCandidate) => {
+    if (!supabase) return;
+    setFailure("");
+    setSavingNumberId(candidate.id);
+    try {
+      const { data, error } = await supabase.rpc("admin_set_candidate_number", {
+        p_candidate_id: candidate.id,
+        p_candidate_number: candidateNumbers[candidate.id] ?? candidate.requestedNumber ?? candidate.number ?? "",
+        p_reason: numberReasons[candidate.id] ?? "",
+      });
+      if (error) {
+        const messages: Record<string, string> = {
+          invalid_candidate_number_or_reason: "Entrez un numéro valide et un motif d’au moins 5 caractères.",
+          candidate_number_in_use: "Ce numéro est déjà attribué à un autre candidat.",
+          admin_required: "Ce compte ne possède pas le rôle administrateur dans Supabase.",
+          candidate_not_found: "Cette candidature est introuvable. Actualisez la liste.",
+        };
+        setFailure(messages[error.message] ?? error.message);
+        return;
+      }
+      setCandidateNumbers((current) => ({ ...current, [candidate.id]: String(data ?? "") }));
+      setNumberReasons((current) => ({ ...current, [candidate.id]: "" }));
+      setNotice(`${candidate.name} : numéro officiel enregistré${data ? ` (${data})` : ""}.`);
+      await onReload();
+    } catch (reason: unknown) {
+      setFailure(reason instanceof Error ? reason.message : "Impossible d’enregistrer le numéro.");
+    } finally {
+      setSavingNumberId(null);
+    }
+  };
   const changeStatus = async (candidate: AdminCandidate, status: CandidateStatus) => {
     if (!supabase) return;
     setFailure("");
@@ -1038,7 +1198,7 @@ function AdminCandidates({
   return (
     <div className="admin-pane">
       {photoFailure && <div className="notice notice-warn"><CircleAlert size={17} />{photoFailure}</div>}
-      <div className="pane-heading"><div><h2>Candidats</h2><p>Les numéros ACEL sont attribués à la première validation et restent persistants.</p></div>
+      <div className="pane-heading"><div><h2>Candidats</h2><p>Vérifiez les numéros proposés; seul l’admin peut attribuer ou modifier le numéro ACEL officiel.</p></div>
         <select className="compact-select" value={filter} onChange={(event) => setFilter(event.target.value as CandidateStatus | "all")} aria-label="Filtrer par statut">
           <option value="all">Tous les statuts</option>{Object.entries(statusLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select>
@@ -1055,6 +1215,13 @@ function AdminCandidates({
               <td>{candidate.email}<small>{candidate.phone}</small></td>
               <td>{formatDate(candidate.createdAt)}</td>
               <td>
+                <small>Numéro officiel : {candidate.number ?? "à attribuer"}</small>
+                {candidate.requestedNumber && <small>Proposé : {candidate.requestedNumber}</small>}
+                <input className="reason-input" placeholder="Numéro officiel" maxLength={32} pattern="[A-Za-z0-9][A-Za-z0-9._/-]{0,31}" value={candidateNumbers[candidate.id] ?? candidate.number ?? candidate.requestedNumber ?? ""} onChange={(event) => setCandidateNumbers({ ...candidateNumbers, [candidate.id]: event.target.value })} />
+                <input className="reason-input" placeholder="Motif du numéro (min. 5 caractères)" value={numberReasons[candidate.id] ?? ""} maxLength={500} onChange={(event) => setNumberReasons({ ...numberReasons, [candidate.id]: event.target.value })} />
+                <button className="button button-quiet candidate-status-action" disabled={(numberReasons[candidate.id] ?? "").trim().length < 5 || savingNumberId === candidate.id} onClick={() => void saveCandidateNumber(candidate)}>
+                  {savingNumberId === candidate.id ? "Enregistrement…" : "Enregistrer le numéro"}
+                </button>
                 <span className={`status-pill status-${candidate.status}`}>{statusLabels[candidate.status]}</span>
                 <input className="reason-input" placeholder="Motif obligatoire" value={reasons[candidate.id] ?? ""} maxLength={500} onChange={(event) => setReasons({ ...reasons, [candidate.id]: event.target.value })} />
                 <small className="reason-hint">Motif de 5 à 500 caractères requis.</small>
