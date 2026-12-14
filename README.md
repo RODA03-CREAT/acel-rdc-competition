@@ -40,9 +40,9 @@ Pour un aperçu local connecté à un projet de développement Supabase, copier 
    ```
 
    La base n’autorise qu’un seul rôle administrateur. Ne pas mettre le courriel privé de l’administrateur dans le dépôt, les variables, les journaux, les exemples ou les captures.
-9. Sur GitHub, activer Pages avec **GitHub Actions** comme source et définir les variables de dépôt `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` depuis Supabase. Ce sont des paramètres publics; ne jamais définir la clé service-role dans Actions. Le workflow `.github/workflows/pages.yml` compile, teste et publie sur chaque push à `roda03-creat-plateforme-vote-acel`, la branche par défaut actuelle.
+9. GitHub Pages est activé avec **GitHub Actions** comme source sur la branche par défaut `roda03-creat-plateforme-vote-acel`; le site est publié à <https://roda03-creat.github.io/acel-rdc-competition/>. Après création de Supabase, définir les variables de dépôt `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY`. Ce sont des paramètres publics; ne jamais définir la clé service-role dans Actions. Le workflow `.github/workflows/pages.yml` compile, teste et publie sur chaque push à cette branche.
 
-GitHub Pages ne publie la plateforme qu’après activation du site dans les paramètres du dépôt et réussite du workflow sur la branche par défaut. Les candidats et votes réels restent indisponibles jusqu’à la création et au raccordement de Supabase, la création de l’administrateur et le déploiement des deux Edge Functions.
+La page statique est en ligne et affiche explicitement l’état de configuration tant que Supabase n’est pas raccordé; aucun candidat ni vote fictif n’est présenté comme réel. Les parcours candidats et votes ne seront opérationnels qu’après création et configuration de Supabase, création de l’administrateur, application des migrations et déploiement des deux Edge Functions.
 
 ## Parcours et contrôles
 
