@@ -88,6 +88,43 @@ type PublicData = {
   candidates: PublicCandidate[];
   officialResults: Partial<Record<Stage, { version: number; publishedAt: string; entries: OfficialEntry[] }>>;
 };
+type PublicDataCache = { data: PublicData; requestedAt: number };
+
+const publicDataCacheKey = "acel-public-data-cache";
+
+function readPublicDataCache(): PublicDataCache | null {
+  try {
+    const raw = window.localStorage.getItem(publicDataCacheKey);
+    if (!raw) return null;
+    const cache = JSON.parse(raw) as Partial<PublicDataCache>;
+    if (
+      typeof cache.requestedAt !== "number"
+      || !Number.isFinite(cache.requestedAt)
+      || cache.requestedAt <= 0
+      || cache.requestedAt > Date.now()
+      || !cache.data
+      || typeof cache.data.lastUpdated !== "string"
+      || !Array.isArray(cache.data.stages)
+      || cache.data.stages.some((item) => !item || typeof item !== "object")
+      || !Array.isArray(cache.data.candidates)
+      || cache.data.candidates.some((item) => !item || typeof item !== "object")
+      || !cache.data.officialResults
+      || typeof cache.data.officialResults !== "object"
+      || Array.isArray(cache.data.officialResults)
+    ) return null;
+    return cache as PublicDataCache;
+  } catch {
+    return null;
+  }
+}
+
+function writePublicDataCache(data: PublicData, requestedAt: number) {
+  try {
+    window.localStorage.setItem(publicDataCacheKey, JSON.stringify({ data, requestedAt }));
+  } catch {
+    return;
+  }
+}
 
 const statusLabels: Record<CandidateStatus, string> = {
   pending: "En attente de validation",
@@ -117,10 +154,11 @@ function candidatePublicUrl(candidateId: string) {
 function App() {
   const [view, setView] = useState<View>("public");
   const [stage, setStage] = useState<Stage>("semifinal");
-  const [data, setData] = useState<PublicData | null>(null);
+  const [cachedPublicData] = useState(() => readPublicDataCache());
+  const [data, setData] = useState<PublicData | null>(cachedPublicData?.data ?? null);
   const [publicError, setPublicError] = useState("");
   const [loading, setLoading] = useState(false);
-  const lastPublicRequest = useRef(0);
+  const lastPublicRequest = useRef(cachedPublicData?.requestedAt ?? 0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const refreshPublic = useCallback(async (manual = false) => {
@@ -128,7 +166,7 @@ function App() {
     if (manual) {
       const remaining = Math.ceil((60_000 - (Date.now() - lastPublicRequest.current)) / 1000);
       if (lastPublicRequest.current && remaining > 0) {
-        setPublicError(`Nouvelle actualisation possible dans ${remaining} s.`);
+        setPublicError("Les données ont été actualisées récemment. Réessayez dans un instant.");
         return;
       }
     } else if (lastPublicRequest.current && Date.now() - lastPublicRequest.current < 60_000) {
@@ -154,7 +192,9 @@ function App() {
       setPublicError(`Impossible de charger les données officielles : ${detail}`);
       return;
     }
-    setData(result as PublicData);
+    const publicData = result as PublicData;
+    setData(publicData);
+    writePublicDataCache(publicData, lastPublicRequest.current);
   }, []);
 
   useEffect(() => {
