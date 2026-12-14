@@ -86,6 +86,22 @@ const statusLabels: Record<CandidateStatus, string> = {
   disabled: "Désactivé",
 };
 
+const candidateStatusGuidance: Record<CandidateStatus, string> = {
+  pending: "Votre candidature a bien été reçue. L’équipe ACEL-RDC doit encore l’examiner.",
+  approved: "Votre candidature est approuvée et votre fiche est visible sur la page publique. Le passage en compétition et les compteurs sont gérés par l’administration.",
+  competing: "Votre fiche est publique. Les voix et billets sont attribués par l’administration après vérification; vous ne pouvez pas les modifier depuis votre compte.",
+  finalist: "Vous êtes qualifié en finale. Le calendrier et les résultats sont communiqués et mis à jour par l’administration.",
+  eliminated: "Votre participation est terminée. L’historique est conservé et la page publique affiche votre nom et votre statut.",
+  disabled: "L’accès à votre candidature est désactivé. Contactez l’équipe ACEL-RDC pour toute question.",
+};
+
+function candidatePublicUrl(candidateId: string) {
+  const url = new URL(window.location.href);
+  url.searchParams.set("c", candidateId);
+  url.hash = `c-${candidateId}`;
+  return url;
+}
+
 function App() {
   const [view, setView] = useState<View>("public");
   const [stage, setStage] = useState<Stage>("semifinal");
@@ -435,9 +451,7 @@ function CandidateCard({
     ? Math.min(performanceDeadline, stageDeadline)
     : NaN;
   const remaining = Number.isFinite(deadline) ? Math.max(0, deadline - now) : null;
-  const shareUrl = new URL(window.location.href);
-  shareUrl.searchParams.set("c", candidate.id);
-  shareUrl.hash = `c-${candidate.id}`;
+  const shareUrl = candidatePublicUrl(candidate.id);
 
   return (
     <article className={isFocused ? "candidate-card focused" : "candidate-card"} id={`c-${candidate.id}`}>
@@ -629,7 +643,12 @@ function CandidatePortal() {
           <span className={`status-pill status-${profile.status}`}>{statusLabels[profile.status]}</span>
           <h3>{profile.name}</h3>
           {profile.number && <p>Numéro officiel : <strong>{profile.number}</strong></p>}
-          <p>Votre candidature reste conservée dans l’historique administratif.</p>
+          <p>{candidateStatusGuidance[profile.status]}</p>
+          {["approved", "competing", "finalist", "eliminated"].includes(profile.status) && (
+            <a className="button button-outline-dark" href={candidatePublicUrl(profile.id).toString()} target="_blank" rel="noopener noreferrer">
+              {profile.status === "eliminated" ? "Voir mon statut public" : "Voir mon profil public"} <ArrowRight size={15} />
+            </a>
+          )}
           <button className="button button-quiet" onClick={async () => { await supabase?.auth.signOut(); setProfile(null); }}>Se déconnecter <LogOut size={15} /></button>
         </div>
       ) : sessionUser ? (
