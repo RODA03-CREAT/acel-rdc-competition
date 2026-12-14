@@ -269,6 +269,8 @@ table { border-collapse: collapse; width: 100%; }
 .admin-table td strong { display: block; color: #39475f; font-size: 10px; margin-bottom: 3px; }
 .admin-table td small { display: block; color: #9ba4b1; font-size: 9px; margin-top: 3px; }
 .reason-input { display: block; width: 100%; min-width: 130px; margin: 7px 0; border: 1px solid #e3e7ed; border-radius: 4px; padding: 6px 7px; font-size: 9px; }
+.candidate-status-action { width: 100%; min-height: 34px; margin-top: 7px; padding: 0 8px; font-size: 9px; }
+.candidate-status-action:disabled { cursor: not-allowed; opacity: .55; transform: none; }
 .admin-candidate-identity { display: flex; align-items: center; gap: 8px; }
 .admin-candidate-identity > img, .admin-candidate-identity > span { flex: 0 0 34px; width: 34px; height: 34px; object-fit: cover; border-radius: 6px; background: #f3ead4; color: #94763c; display: grid; place-items: center; }
 .admin-candidate-identity > div { min-width: 120px; }
