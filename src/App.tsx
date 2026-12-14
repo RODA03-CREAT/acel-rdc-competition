@@ -54,7 +54,6 @@ type PublicCandidate = {
   status: CandidateStatus;
   semifinal?: StageSummary;
   final?: StageSummary;
-  performances?: Partial<Record<Stage, string | null>>;
 };
 type SupportTarget = { id: string; name: string; number?: string; stage: Stage };
 type CandidatePortalProfile = {
@@ -548,12 +547,8 @@ function CandidateCard({
   }
   const statsSafe = stats ?? { votes: 0, tickets: 0, ...scoreSummary(0, 0) };
   const progress = Math.min(100, (statsSafe.provisionalPoints / 50) * 100);
-  const performance = candidate.performances?.[stage];
-  const performanceDeadline = performance ? Date.parse(performance) + 15 * 60_000 : NaN;
   const stageDeadline = roundCloseAt ? Date.parse(roundCloseAt) : NaN;
-  const deadline = Number.isFinite(performanceDeadline) && Number.isFinite(stageDeadline)
-    ? Math.min(performanceDeadline, stageDeadline)
-    : NaN;
+  const deadline = Number.isFinite(stageDeadline) ? stageDeadline : NaN;
   const remaining = Number.isFinite(deadline) ? Math.max(0, deadline - now) : null;
   const shareUrl = candidatePublicUrl(candidate.id);
 
@@ -693,7 +688,12 @@ function CandidatePortal() {
     const email = String(form.get("email") ?? "").trim();
     const password = String(form.get("password") ?? "");
     if (formMode === "register") {
-      const { data, error: resultError } = await supabase.auth.signUp({ email, password });
+      const emailRedirectTo = new URL(import.meta.env.BASE_URL, window.location.origin).toString();
+      const { data, error: resultError } = await supabase.auth.signUp({
+        email,
+        password,
+        options: { emailRedirectTo },
+      });
       if (resultError) setError(`Création du compte impossible : ${resultError.message}`);
       else if (data.session) {
         setSessionUser({ id: data.user!.id, email: data.user!.email });
@@ -705,7 +705,9 @@ function CandidatePortal() {
       }
     } else {
       const { data, error: resultError } = await supabase.auth.signInWithPassword({ email, password });
-      if (resultError) setError(`Connexion impossible : ${resultError.message}`);
+      if (resultError?.code === "email_not_confirmed") {
+        setError("Adresse courriel non confirmée. Ouvrez le lien reçu par courriel avant de vous connecter.");
+      } else if (resultError) setError(`Connexion impossible : ${resultError.message}`);
       else if (data.user) setSessionUser({ id: data.user.id, email: data.user.email });
     }
     setBusy(false);
@@ -753,7 +755,10 @@ function CandidatePortal() {
       });
       setMessage(`Candidature envoyée. Elle sera visible publiquement après validation par l’administration.${photoWarning}`);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "La candidature n’a pas pu être enregistrée.");
+      const message = reason instanceof Error ? reason.message : "La candidature n’a pas pu être enregistrée.";
+      setError(message.includes("email_verification_required")
+        ? "Confirmez votre adresse courriel depuis le lien reçu avant de soumettre votre candidature."
+        : message);
     } finally {
       setBusy(false);
     }
@@ -886,8 +891,6 @@ type AdminCandidate = {
   final: StageSummary;
   jurySemifinal: number | null;
   juryFinal: number | null;
-  performanceSemifinal: string | null;
-  performanceFinal: string | null;
 };
 
 type AuditEntry = {
@@ -1055,7 +1058,7 @@ function AdminWorkspace() {
           {tab === "overview" && <AdminOverview candidates={candidates} ledger={ledger} rounds={rounds} onOpen={setTab} />}
           {tab === "candidates" && <AdminCandidates candidates={candidates} setNotice={setNotice} setFailure={setFailure} onReload={reload} />}
           {tab === "scores" && <AdminScores candidates={candidates} ledger={ledger} rounds={rounds} setNotice={setNotice} setFailure={setFailure} onReload={reload} onOpenPlanning={() => setTab("planning")} />}
-          {tab === "planning" && <AdminPlanning candidates={candidates} rounds={rounds} setNotice={setNotice} setFailure={setFailure} onReload={reload} />}
+          {tab === "planning" && <AdminPlanning rounds={rounds} setNotice={setNotice} setFailure={setFailure} onReload={reload} />}
           {tab === "jury" && <AdminJury candidates={candidates} setNotice={setNotice} setFailure={setFailure} onReload={reload} />}
           {tab === "results" && <AdminResults candidates={candidates} setNotice={setNotice} setFailure={setFailure} onReload={reload} />}
           {tab === "history" && <AdminHistory candidates={candidates} audit={audit} ledger={ledger} setNotice={setNotice} setFailure={setFailure} />}
@@ -1317,15 +1320,10 @@ function AdminScores({
   const [closedCorrection, setClosedCorrection] = useState(false);
   const selectedCandidate = candidates.find((candidate) => candidate.id === candidateId);
   const round = rounds.find((item) => item.stage === stage);
-  const performanceAt = selectedCandidate
-    ? stage === "semifinal" ? selectedCandidate.performanceSemifinal : selectedCandidate.performanceFinal
-    : null;
   const voteBlockReason = kind !== "votes" || !selectedCandidate
     ? ""
     : !round?.opensAt || !round.closesAt
       ? `Aucune période n’est configurée pour la ${stageLabel(stage).toLowerCase()}.`
-      : !performanceAt
-        ? `Aucune prestation n’est planifiée pour ${selectedCandidate.name} à cette étape.`
         : "";
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -1342,7 +1340,7 @@ function AdminScores({
     });
     if (error) {
       const knownErrors: Record<string, string> = {
-        schedule_required: "Horaire manquant : configurez d’abord la période de vote et la prestation du candidat dans Calendrier.",
+        schedule_required: "Période manquante : configurez d’abord la période générale de cette étape dans Calendrier.",
         round_window_required: "Période de vote incomplète : définissez son ouverture et sa clôture dans Calendrier.",
         voting_not_open: "La période de vote n’est pas encore ouverte.",
         voting_closed: "La période est clôturée. Cochez la correction exceptionnelle uniquement si elle est justifiée.",
@@ -1356,7 +1354,7 @@ function AdminScores({
   };
   return (
     <div className="admin-pane">
-      <div className="pane-heading"><div><h2>Voix & billets</h2><p>Saisies manuelles après vérification. Les voix exigent un calendrier configuré; les billets restent indépendants. Tout retrait ou correction exige un motif.</p></div></div>
+      <div className="pane-heading"><div><h2>Voix & billets</h2><p>Saisies manuelles après vérification. La période de chaque étape s’applique à tous les candidats; les billets restent indépendants. Tout retrait ou correction exige un motif.</p></div></div>
       <div className="split-admin">
         <div className="admin-panel">
           <div className="panel-title"><Vote size={17} /><h3>Enregistrer une opération</h3></div>
@@ -1392,13 +1390,11 @@ function AdminScores({
 }
 
 function AdminPlanning({
-  candidates,
   rounds,
   setNotice,
   setFailure,
   onReload,
 }: {
-  candidates: AdminCandidate[];
   rounds: RoundSetting[];
   setNotice: (text: string) => void;
   setFailure: (text: string) => void;
@@ -1406,7 +1402,6 @@ function AdminPlanning({
 }) {
   const [stage, setStage] = useState<Stage>("semifinal");
   const [windowForm, setWindowForm] = useState({ opensAt: "", closesAt: "", timezone: "Africa/Kinshasa", reason: "" });
-  const [performanceForm, setPerformanceForm] = useState({ candidateId: "", scheduledAt: "", reason: "" });
   const initializedStage = useRef<Stage | null>(null);
   useEffect(() => {
     const current = rounds.find((round) => round.stage === stage);
@@ -1440,58 +1435,26 @@ function AdminPlanning({
       p_reason: windowForm.reason.trim(),
     });
     if (error) { setFailure(error.message); return; }
-    setNotice(`Période de la ${stageLabel(stage).toLocaleLowerCase("fr")} enregistrée.`);
+    setNotice(`Période de la ${stageLabel(stage).toLocaleLowerCase("fr")} enregistrée pour tous les candidats.`);
     setWindowForm({ ...windowForm, reason: "" });
-    await onReload();
-  };
-  const savePerformance = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!supabase) return;
-    setFailure("");
-    let scheduledAt: string;
-    try {
-      scheduledAt = localDateTimeInZone(performanceForm.scheduledAt, windowForm.timezone);
-    } catch (reason) {
-      setFailure(reason instanceof Error ? reason.message : "Date invalide.");
-      return;
-    }
-    const { error } = await supabase.rpc("admin_schedule_performance", {
-      p_candidate_id: performanceForm.candidateId,
-      p_stage: stage,
-      p_scheduled_at: scheduledAt,
-      p_reason: performanceForm.reason.trim(),
-    });
-    if (error) { setFailure(error.message); return; }
-    setNotice("Horaire de prestation enregistré. Les voix de ce candidat ferment 15 minutes après sa prestation, au plus tard à la clôture de l’étape.");
-    setPerformanceForm({ candidateId: "", scheduledAt: "", reason: "" });
     await onReload();
   };
   const currentRound = rounds.find((round) => round.stage === stage);
   return (
     <div className="admin-pane">
-      <div className="pane-heading"><div><h2>Calendrier configurable</h2><p>Fuseau par défaut Africa/Kinshasa · la clôture des voix est contrôlée côté serveur.</p></div></div>
+      <div className="pane-heading"><div><h2>Calendrier configurable</h2><p>Les heures définies ici s’appliquent à tous les candidats de l’étape. Fuseau par défaut : Africa/Kinshasa.</p></div></div>
       <div className="segmented stage-switch">{STAGES.map((item) => <button key={item.id} className={stage === item.id ? "selected" : ""} onClick={() => setStage(item.id)}>{item.label}</button>)}</div>
-      <div className="admin-panel schedule-current"><CalendarDays size={18} /><div><strong>{stageLabel(stage)}</strong><span>{currentRound?.opensAt && currentRound?.closesAt ? `${formatDate(currentRound.opensAt)} — ${formatDate(currentRound.closesAt)} · ${currentRound.timezone}` : "Aucune période configurée"}</span></div></div>
-      <div className="split-admin">
-        <div className="admin-panel">
-          <div className="panel-title"><Clock3 size={17} /><h3>Période générale</h3></div>
-          <form className="form-grid compact-form" onSubmit={(event) => void saveWindow(event)}>
-            <label>Ouverture<input required type="datetime-local" value={windowForm.opensAt} onChange={(event) => setWindowForm({ ...windowForm, opensAt: event.target.value })} /></label>
-            <label>Clôture<input required type="datetime-local" value={windowForm.closesAt} onChange={(event) => setWindowForm({ ...windowForm, closesAt: event.target.value })} /></label>
-            <label className="full-span">Fuseau horaire<input required value={windowForm.timezone} onChange={(event) => setWindowForm({ ...windowForm, timezone: event.target.value })} placeholder="Africa/Kinshasa" /><small>Ex. Africa/Kinshasa · vérifié par la base de données</small></label>
-            <label className="full-span">Motif<textarea required minLength={5} maxLength={500} value={windowForm.reason} onChange={(event) => setWindowForm({ ...windowForm, reason: event.target.value })} rows={2} /><small>Motif de 5 à 500 caractères requis.</small></label>
-            <button className="button button-gold full-span" disabled={!windowForm.opensAt || !windowForm.closesAt || !windowForm.timezone.trim() || windowForm.reason.trim().length < 5}>Enregistrer la période</button>
-          </form>
-        </div>
-        <div className="admin-panel">
-          <div className="panel-title"><CalendarDays size={17} /><h3>Prestation par candidat</h3></div>
-          <form className="form-grid compact-form" onSubmit={(event) => void savePerformance(event)}>
-            <label className="full-span">Candidat<select required value={performanceForm.candidateId} onChange={(event) => setPerformanceForm({ ...performanceForm, candidateId: event.target.value })}><option value="">Choisir un candidat</option>{candidates.filter((candidate) => candidate.status !== "pending" && candidate.status !== "disabled").map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.number ?? "—"} · {candidate.name}</option>)}</select></label>
-            <label className="full-span">Date et heure de prestation<input required type="datetime-local" value={performanceForm.scheduledAt} onChange={(event) => setPerformanceForm({ ...performanceForm, scheduledAt: event.target.value })} /><small>Heure saisie dans le fuseau « {windowForm.timezone} » configuré ci-dessus.</small></label>
-            <label className="full-span">Motif<textarea required minLength={5} maxLength={500} value={performanceForm.reason} onChange={(event) => setPerformanceForm({ ...performanceForm, reason: event.target.value })} rows={2} /><small>Motif de 5 à 500 caractères requis.</small></label>
-            <button className="button button-gold full-span" disabled={!performanceForm.candidateId || !performanceForm.scheduledAt || performanceForm.reason.trim().length < 5}>Enregistrer l’horaire</button>
-          </form>
-        </div>
+      <div className="admin-panel schedule-current"><CalendarDays size={18} /><div><strong>{stageLabel(stage)}</strong><span>{currentRound?.opensAt && currentRound?.closesAt ? `${formatDate(currentRound.opensAt, currentRound.timezone)} — ${formatDate(currentRound.closesAt, currentRound.timezone)} · ${currentRound.timezone}` : "Aucune période configurée"}</span></div></div>
+      <div className="admin-panel">
+        <div className="panel-title"><Clock3 size={17} /><h3>Période générale de l’étape</h3></div>
+        <p>Les voix sont ouvertes et clôturées aux mêmes heures pour tous les candidats. Aucune heure individuelle n’est nécessaire.</p>
+        <form className="form-grid compact-form" onSubmit={(event) => void saveWindow(event)}>
+          <label>Ouverture<input required type="datetime-local" value={windowForm.opensAt} onChange={(event) => setWindowForm({ ...windowForm, opensAt: event.target.value })} /></label>
+          <label>Clôture<input required type="datetime-local" value={windowForm.closesAt} onChange={(event) => setWindowForm({ ...windowForm, closesAt: event.target.value })} /></label>
+          <label className="full-span">Fuseau horaire<input required value={windowForm.timezone} onChange={(event) => setWindowForm({ ...windowForm, timezone: event.target.value })} placeholder="Africa/Kinshasa" /><small>Ex. Africa/Kinshasa · vérifié par la base de données</small></label>
+          <label className="full-span">Motif<textarea required minLength={5} maxLength={500} value={windowForm.reason} onChange={(event) => setWindowForm({ ...windowForm, reason: event.target.value })} rows={2} /><small>Motif de 5 à 500 caractères requis.</small></label>
+          <button className="button button-gold full-span" disabled={!windowForm.opensAt || !windowForm.closesAt || !windowForm.timezone.trim() || windowForm.reason.trim().length < 5}>Enregistrer la période</button>
+        </form>
       </div>
     </div>
   );
