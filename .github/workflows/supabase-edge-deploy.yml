@@ -1,0 +1,44 @@
+name: Deploy Supabase Edge Functions
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-edge-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.6.0
+      - name: Check deployment secrets
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          RATE_LIMIT_SALT: ${{ secrets.RATE_LIMIT_SALT }}
+        run: |
+          test -n "$SUPABASE_ACCESS_TOKEN" || { echo "Missing repository secret SUPABASE_ACCESS_TOKEN"; exit 1; }
+          test -n "$RATE_LIMIT_SALT" || { echo "Missing repository secret RATE_LIMIT_SALT"; exit 1; }
+      - name: Configure server-only rate limit secret
+        env:
+          RATE_LIMIT_SALT: ${{ secrets.RATE_LIMIT_SALT }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          secret_file="$(mktemp)"
+          trap 'rm -f "$secret_file"' EXIT
+          printf 'RATE_LIMIT_SALT=%s\n' "$RATE_LIMIT_SALT" > "$secret_file"
+          supabase secrets set --env-file "$secret_file" --remote qvbrnruomyfyrbfluzwz
+      - name: Deploy public data endpoint
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: supabase functions deploy get-public-competition-data --no-verify-jwt --remote qvbrnruomyfyrbfluzwz
+      - name: Deploy candidate photo processor
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: supabase functions deploy process-candidate-photo --remote qvbrnruomyfyrbfluzwz
