@@ -180,7 +180,7 @@ function App() {
             <small>Excellence · Leadership · Citoyenneté</small>
           </span>
         </a>
-        <button className="menu-toggle" aria-label="Ouvrir le menu" onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
+        <button className="menu-toggle" aria-label={mobileMenuOpen ? "Fermer le menu" : "Ouvrir le menu"} onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
           {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
         </button>
         <nav className={mobileMenuOpen ? "main-nav open" : "main-nav"} aria-label="Navigation principale">
@@ -244,6 +244,14 @@ function PublicCompetition({
   ].filter(Boolean).join(" ");
   const whatsappUrl = new URL(WHATSAPP);
   whatsappUrl.searchParams.set("text", supportMessage);
+
+  const changeStage = (nextStage: Stage) => {
+    setStage(nextStage);
+    if (supportTarget && supportTarget.stage !== nextStage) {
+      setSupportTarget({ ...supportTarget, stage: nextStage });
+      setSelectedPackageVotes(null);
+    }
+  };
 
   const selectSupportTarget = (candidate: PublicCandidate, candidateStage: Stage) => {
     setSupportTarget({
@@ -320,7 +328,7 @@ function PublicCompetition({
         <div className="controls-row">
           <div className="segmented" aria-label="Étape">
             {STAGES.map((item) => (
-              <button key={item.id} className={stage === item.id ? "selected" : ""} onClick={() => setStage(item.id)}>{item.label}</button>
+              <button key={item.id} className={stage === item.id ? "selected" : ""} onClick={() => changeStage(item.id)}>{item.label}</button>
             ))}
           </div>
           <div className="discipline-filter" aria-label="Discipline">
@@ -1433,7 +1441,8 @@ function AdminJury({
   onReload: () => Promise<void>;
 }) {
   const [stage, setStage] = useState<Stage>("semifinal");
-  const [candidateId, setCandidateId] = useState("");
+  const [scoreCandidateId, setScoreCandidateId] = useState("");
+  const [tieCandidateId, setTieCandidateId] = useState("");
   const [score, setScore] = useState("");
   const [reason, setReason] = useState("");
   const [priority, setPriority] = useState("");
@@ -1441,7 +1450,7 @@ function AdminJury({
   const saveScore = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!supabase) return;
-    const { error } = await supabase.rpc("admin_set_jury_score", { p_candidate_id: candidateId, p_stage: stage, p_score: Number(score), p_reason: reason.trim() });
+    const { error } = await supabase.rpc("admin_set_jury_score", { p_candidate_id: scoreCandidateId, p_stage: stage, p_score: Number(score), p_reason: reason.trim() });
     if (error) { setFailure(error.message); return; }
     setFailure("");
     setNotice("Note collective du jury enregistrée. Elle reste privée jusqu’à la publication officielle.");
@@ -1451,7 +1460,7 @@ function AdminJury({
   const saveTie = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!supabase) return;
-    const { error } = await supabase.rpc("admin_set_tie_break", { p_candidate_id: candidateId, p_stage: stage, p_priority: Number(priority), p_reason: tieReason.trim() });
+    const { error } = await supabase.rpc("admin_set_tie_break", { p_candidate_id: tieCandidateId, p_stage: stage, p_priority: Number(priority), p_reason: tieReason.trim() });
     if (error) { setFailure(error.message); return; }
     setFailure("");
     setNotice("Décision de départage enregistrée et auditée.");
@@ -1465,18 +1474,18 @@ function AdminJury({
       <div className="split-admin">
         <div className="admin-panel"><div className="panel-title"><Trophy size={17} /><h3>Note collective du jury</h3></div>
           <form className="form-grid compact-form" onSubmit={(event) => void saveScore(event)}>
-            <label className="full-span">Candidat<select required value={candidateId} onChange={(event) => setCandidateId(event.target.value)}><option value="">Choisir un candidat</option>{candidates.filter((candidate) => candidate.status !== "pending").map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.number ?? "—"} · {candidate.name}</option>)}</select></label>
+            <label className="full-span">Candidat<select required value={scoreCandidateId} onChange={(event) => setScoreCandidateId(event.target.value)}><option value="">Choisir un candidat</option>{candidates.filter((candidate) => candidate.status !== "pending").map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.number ?? "—"} · {candidate.name}</option>)}</select></label>
             <label className="full-span">Note sur 50<input required type="number" min="0" max="50" step="0.01" value={score} onChange={(event) => setScore(event.target.value)} /></label>
             <label className="full-span">Motif / référence de délibération<textarea required minLength={5} value={reason} onChange={(event) => setReason(event.target.value)} rows={3} /></label>
-            <button className="button button-gold full-span" disabled={!candidateId}>Enregistrer la note</button>
+            <button className="button button-gold full-span" disabled={!scoreCandidateId}>Enregistrer la note</button>
           </form>
         </div>
         <div className="admin-panel"><div className="panel-title"><Trophy size={17} /><h3>Décision d’égalité</h3></div>
           <form className="form-grid compact-form" onSubmit={(event) => void saveTie(event)}>
-            <label className="full-span">Candidat prioritaire<select required value={candidateId} onChange={(event) => setCandidateId(event.target.value)}><option value="">Choisir un candidat</option>{candidates.filter((candidate) => candidate.status !== "pending").map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.number ?? "—"} · {candidate.name}</option>)}</select></label>
+            <label className="full-span">Candidat prioritaire<select required value={tieCandidateId} onChange={(event) => setTieCandidateId(event.target.value)}><option value="">Choisir un candidat</option>{candidates.filter((candidate) => candidate.status !== "pending").map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.number ?? "—"} · {candidate.name}</option>)}</select></label>
             <label className="full-span">Priorité de départage<input required type="number" min="1" step="1" value={priority} onChange={(event) => setPriority(event.target.value)} placeholder="1 = premier" /></label>
             <label className="full-span">Justification<textarea required minLength={5} value={tieReason} onChange={(event) => setTieReason(event.target.value)} rows={3} /></label>
-            <button className="button button-outline-dark full-span" disabled={!candidateId}>Enregistrer le départage</button>
+            <button className="button button-outline-dark full-span" disabled={!tieCandidateId}>Enregistrer le départage</button>
           </form>
         </div>
       </div>
