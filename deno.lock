@@ -1,0 +1,30 @@
+{
+  "version": "5",
+  "redirects": {
+    "https://esm.sh/@supabase/supabase-js@2": "https://esm.sh/@supabase/supabase-js@2.120.0"
+  },
+  "remote": {
+    "https://esm.sh/@supabase/supabase-js@2.120.0": "484d542d0bfa5fdc7cd2051ba452646d88c9d420128faf83d6a19f78d53c5e24",
+    "https://esm.sh/imagescript@4.3.0/deno/imagescript.mjs": "afac8f8d1cbdf6e912e0ed9c88fa79e4de0b3a519210a80b1e30edec4ebd0648",
+    "https://esm.sh/imagescript@4.3.0?target=deno": "bd57060c4521e8893de11f0f8fcd4c52465f37ecf26cc6cdfc56b5dd7c5ca37d"
+  },
+  "workspace": {
+    "packageJson": {
+      "dependencies": [
+        "npm:@supabase/supabase-js@^2.57.0",
+        "npm:@types/node@^22.15.30",
+        "npm:@types/react-dom@^19.1.0",
+        "npm:@types/react@^19.1.0",
+        "npm:@vitejs/plugin-react@^4.6.0",
+        "npm:fflate@~0.8.2",
+        "npm:lucide-react@0.468",
+        "npm:qrcode.react@^4.2.0",
+        "npm:react-dom@^19.1.0",
+        "npm:react@^19.1.0",
+        "npm:typescript@~5.8.3",
+        "npm:vite@^6.3.5",
+        "npm:vitest@^5.1.2"
+      ]
+    }
+  }
+}

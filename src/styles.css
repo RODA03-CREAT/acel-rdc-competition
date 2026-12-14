@@ -233,6 +233,20 @@ table { border-collapse: collapse; width: 100%; }
 .stat-card span { color: #8c97a7; font-size: 9px; }
 .stat-card strong { color: var(--navy); font-size: 22px; margin-top: 4px; }
 .overview-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; }
+.overview-charts-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 18px 0 9px; }
+.overview-charts-heading h3 { margin: 0; color: var(--navy); font-size: 12px; }
+.overview-charts-heading span { color: #929baa; font-size: 9px; }
+.overview-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; margin-bottom: 13px; }
+.history-chart-card { min-width: 0; padding: 14px 15px 11px; background: white; border: 1px solid var(--line); border-radius: 8px; }
+.history-chart-heading { display: flex; align-items: center; justify-content: space-between; color: #7d899d; font-size: 10px; }
+.history-chart-heading strong { color: var(--navy); font-size: 15px; }
+.history-chart { display: block; width: 100%; height: auto; margin: 8px 0 0; overflow: visible; }
+.history-chart-gridline { stroke: #edf0f4; stroke-width: 1; }
+.history-chart-y-label { fill: #9aa3b0; font-size: 9px; }
+.history-chart-line { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.history-chart-line.votes, .history-chart-point.votes { stroke: #b08b43; fill: #b08b43; }
+.history-chart-line.tickets, .history-chart-point.tickets { stroke: #5f789e; fill: #5f789e; }
+.history-chart-ticks { display: flex; justify-content: space-between; margin: 0 1px 0 36px; color: #9aa3b0; font-size: 8px; }
 .admin-panel { min-width: 0; background: white; border: 1px solid var(--line); border-radius: 8px; padding: 17px; }
 .panel-title { display: flex; align-items: center; gap: 8px; color: #9b7a3b; margin-bottom: 13px; }
 .panel-title h3 { margin: 0; color: var(--navy); font-size: 12px; }
@@ -347,7 +361,8 @@ table { border-collapse: collapse; width: 100%; }
   .sidebar-label, .auto-refresh-box { display: none; }
   .admin-tab { width: auto; }
   .admin-tab svg { display: none; }
-  .overview-grid, .split-admin { grid-template-columns: 1fr; }
+  .overview-grid, .overview-charts, .split-admin { grid-template-columns: 1fr; }
+  .overview-charts-heading { align-items: flex-start; flex-direction: column; gap: 4px; }
   .pane-heading { align-items: flex-start; flex-direction: column; }
   .pane-heading > .compact-select { width: 100%; }
   .stat-grid { gap: 8px; }

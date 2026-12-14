@@ -2,7 +2,7 @@ name: Deploy static site to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [roda03-creat-plateforme-vote-acel]
   workflow_dispatch:
 
 permissions:

@@ -22,6 +22,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { backendConfigured, publicRefreshKey, supabase } from "./lib/supabase";
 import { compressProfilePhoto } from "./lib/images";
 import { formatFc, PRICE_PACKAGES, scoreSummary, type Discipline, type Stage } from "./lib/scoring";
+import { buildHourlyScoreHistory } from "./lib/history";
 import { rankByDiscipline } from "./lib/ranking";
 import { dateTimeInZone, localDateTimeInZone } from "./lib/time";
 import { buildXlsx } from "./lib/xlsx";
@@ -596,13 +597,9 @@ function CandidatePortal() {
       if (photo) {
         try {
           const compressed = await compressProfilePhoto(photo);
-          const path = `${sessionUser.id}/${crypto.randomUUID()}.jpg`;
-          const { error: uploadError } = await supabase.storage.from("candidate-photos").upload(path, compressed, {
-            contentType: "image/jpeg",
-            upsert: false,
-          });
-          if (uploadError) throw uploadError;
-          const { error: photoError } = await supabase.rpc("update_candidate_photo", { p_photo_path: path });
+          const body = new FormData();
+          body.set("photo", compressed, "profil.jpg");
+          const { error: photoError } = await supabase.functions.invoke("process-candidate-photo", { body });
           if (photoError) throw photoError;
         } catch (reason) {
           photoWarning = reason instanceof Error ? ` La photo n’a pas pu être ajoutée : ${reason.message}` : " La photo n’a pas pu être ajoutée.";
@@ -643,7 +640,7 @@ function CandidatePortal() {
             <label>Discipline<select name="discipline" defaultValue="eloquence"><option value="eloquence">Éloquence</option><option value="slam">Slam</option></select></label>
             <label className="full-span">Courte biographie<textarea name="bio" maxLength={500} rows={4} placeholder="Présentez votre démarche en quelques phrases." /></label>
             <label>Téléphone privé<input required name="phone" type="tel" maxLength={32} autoComplete="tel" /></label>
-            <label>Photo de profil<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setPhoto(event.target.files?.[0] ?? null)} /><small>JPG, PNG ou WebP · jusqu’à 10 Mo avant compression</small></label>
+            <label>Photo de profil<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setPhoto(event.target.files?.[0] ?? null)} /><small>JPG, PNG ou WebP · jusqu’à 10 Mo; validation et recompression côté serveur</small></label>
             <button className="button button-gold full-span" disabled={busy}>{busy ? "Envoi…" : "Soumettre ma candidature"} <ArrowRight size={16} /></button>
           </form>
           <button className="link-button" onClick={async () => { await supabase?.auth.signOut(); setSessionUser(null); }}>Se déconnecter</button>
@@ -888,6 +885,7 @@ function AdminOverview({
   const pending = candidates.filter((candidate) => candidate.status === "pending").length;
   const totalVotes = candidates.reduce((sum, candidate) => sum + candidate.semifinal.votes + candidate.final.votes, 0);
   const totalTickets = candidates.reduce((sum, candidate) => sum + candidate.semifinal.tickets + candidate.final.tickets, 0);
+  const hourlyHistory = buildHourlyScoreHistory(ledger);
   return (
     <div className="admin-pane">
       <div className="pane-heading"><div><h2>Vue d’ensemble</h2><p>Indicateurs réels et état de configuration.</p></div><span className="admin-live"><span className="live-dot" /> Connecté</span></div>
@@ -913,7 +911,45 @@ function AdminOverview({
           <button className="link-button" onClick={() => onOpen("history")}>Consulter l’historique complet <ArrowRight size={14} /></button>
         </div>
       </div>
+      <div className="overview-charts-heading"><h3>Évolution horaire des compteurs</h3><span>24 dernières heures · demi-finale et finale réunies</span></div>
+      <div className="overview-charts">
+        <ScoreHistoryChart points={hourlyHistory} kind="votes" title="Voix attribuées" />
+        <ScoreHistoryChart points={hourlyHistory} kind="tickets" title="Billets attribués" />
+      </div>
       <div className="admin-reminder"><ShieldCheck size={18} /><span>Les preuves de paiement sont vérifiées hors plateforme. Ne téléversez jamais de reçu ici.</span></div>
+    </div>
+  );
+}
+
+function ScoreHistoryChart({
+  points,
+  kind,
+  title,
+}: {
+  points: ReturnType<typeof buildHourlyScoreHistory>;
+  kind: "votes" | "tickets";
+  title: string;
+}) {
+  const values = points.map((point) => point[kind]);
+  const maximum = Math.max(1, ...values);
+  const x = (index: number) => 48 + index * (596 / Math.max(1, points.length - 1));
+  const y = (value: number) => 108 - (value / maximum) * 86;
+  const line = points.map((point, index) => `${x(index)},${y(point[kind])}`).join(" ");
+  const tickIndexes = [0, 6, 12, 18, points.length - 1].filter((index, position, all) => all.indexOf(index) === position);
+  const formatter = new Intl.NumberFormat("fr-FR");
+  return (
+    <div className="history-chart-card">
+      <div className="history-chart-heading"><span>{title}</span><strong>{formatter.format(values.at(-1) ?? 0)}</strong></div>
+      <svg className="history-chart" viewBox="0 0 660 140" role="img" aria-label={`Historique horaire des ${kind === "votes" ? "voix" : "billets"} sur les dernières 24 heures`}>
+        <title>{title} — cumul horaire des dernières 24 heures</title>
+        {[0, 0.5, 1].map((fraction) => {
+          const gridY = 108 - fraction * 86;
+          return <g key={fraction}><line x1="44" x2="648" y1={gridY} y2={gridY} className="history-chart-gridline" /><text x="38" y={gridY - 3} textAnchor="end" className="history-chart-y-label">{formatter.format(Math.round(maximum * fraction))}</text></g>;
+        })}
+        <polyline points={line} className={`history-chart-line ${kind}`} />
+        {points.map((point, index) => <circle key={point.hour} cx={x(index)} cy={y(point[kind])} r={index === points.length - 1 ? 3.5 : 1.5} className={`history-chart-point ${kind}`} />)}
+      </svg>
+      <div className="history-chart-ticks">{tickIndexes.map((index) => <span key={points[index].hour}>{new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" }).format(points[index].hour)}</span>)}</div>
     </div>
   );
 }

@@ -1,2 +1,5 @@
 [functions.get-public-competition-data]
 verify_jwt = false
+
+[functions.process-candidate-photo]
+verify_jwt = true
