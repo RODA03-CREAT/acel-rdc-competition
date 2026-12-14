@@ -1,0 +1,2 @@
+[functions.get-public-competition-data]
+verify_jwt = false
