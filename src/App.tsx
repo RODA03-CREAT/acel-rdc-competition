@@ -531,6 +531,7 @@ function CandidatePortal() {
   const [profile, setProfile] = useState<{ id: string; name: string; number: string | null; status: CandidateStatus } | null>(null);
   const [formMode, setFormMode] = useState<"register" | "login">("register");
   const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [photo, setPhoto] = useState<File | null>(null);
@@ -549,19 +550,27 @@ function CandidatePortal() {
     return () => { active = false; listener.subscription.unsubscribe(); };
   }, []);
 
-  useEffect(() => {
+  const refreshProfile = useCallback(async () => {
     if (!supabase || !sessionUser) return;
-    let active = true;
-    void supabase.rpc("candidate_portal_status").then(({ data, error: resultError }) => {
-      if (!active) return;
+    setRefreshing(true);
+    setError("");
+    try {
+      const { data, error: resultError } = await supabase.rpc("candidate_portal_status");
       if (resultError) {
-        setError(`Impossible de charger le profil : ${resultError.message}`);
+        setError(`Impossible d’actualiser le profil : ${resultError.message}`);
         return;
       }
-      if (data) setProfile(data as { id: string; name: string; number: string | null; status: CandidateStatus });
-    });
-    return () => { active = false; };
+      setProfile(data as { id: string; name: string; number: string | null; status: CandidateStatus } | null);
+    } catch (reason: unknown) {
+      setError(reason instanceof Error ? reason.message : "Impossible d’actualiser le profil.");
+    } finally {
+      setRefreshing(false);
+    }
   }, [sessionUser]);
+
+  useEffect(() => {
+    if (sessionUser) void refreshProfile();
+  }, [refreshProfile, sessionUser]);
 
   const submitAccount = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -644,6 +653,9 @@ function CandidatePortal() {
           <h3>{profile.name}</h3>
           {profile.number && <p>Numéro officiel : <strong>{profile.number}</strong></p>}
           <p>{candidateStatusGuidance[profile.status]}</p>
+          <button className="button button-quiet" onClick={() => void refreshProfile()} disabled={refreshing}>
+            <RefreshCw size={15} className={refreshing ? "spin" : ""} /> {refreshing ? "Actualisation…" : "Actualiser mon espace"}
+          </button>
           {["approved", "competing", "finalist", "eliminated"].includes(profile.status) && (
             <a className="button button-outline-dark" href={candidatePublicUrl(profile.id).toString()} target="_blank" rel="noopener noreferrer">
               {profile.status === "eliminated" ? "Voir mon statut public" : "Voir mon profil public"} <ArrowRight size={15} />
@@ -743,8 +755,6 @@ function AdminWorkspace() {
   const [rounds, setRounds] = useState<RoundSetting[]>([]);
   const [notice, setNotice] = useState("");
   const [failure, setFailure] = useState("");
-  const [autoRefresh, setAutoRefresh] = useState(false);
-  const [refreshSeconds, setRefreshSeconds] = useState(15);
 
   const reload = useCallback(async () => {
     if (!supabase) return;
@@ -786,12 +796,6 @@ function AdminWorkspace() {
     });
     return () => { active = false; listener.subscription.unsubscribe(); };
   }, [reload]);
-
-  useEffect(() => {
-    if (!autoRefresh || !authorized) return;
-    const timer = window.setInterval(() => void reload(), refreshSeconds * 1000);
-    return () => window.clearInterval(timer);
-  }, [autoRefresh, authorized, refreshSeconds, reload]);
 
   const login = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -869,12 +873,6 @@ function AdminWorkspace() {
           {tabs.map(({ id, label, icon: Icon }) => (
             <button key={id} className={tab === id ? "admin-tab active" : "admin-tab"} onClick={() => setTab(id)}><Icon size={17} />{label}</button>
           ))}
-          <div className="auto-refresh-box">
-            <label className="toggle-line"><input type="checkbox" checked={autoRefresh} onChange={(event) => setAutoRefresh(event.target.checked)} /> Actualisation auto</label>
-            <select value={refreshSeconds} onChange={(event) => setRefreshSeconds(Number(event.target.value))} aria-label="Fréquence d’actualisation">
-              <option value={10}>Toutes les 10 s</option><option value={15}>Toutes les 15 s</option><option value={20}>Toutes les 20 s</option><option value={30}>Toutes les 30 s</option>
-            </select>
-          </div>
         </aside>
         <div className="admin-content">
           {tab === "overview" && <AdminOverview candidates={candidates} ledger={ledger} rounds={rounds} onOpen={setTab} />}
