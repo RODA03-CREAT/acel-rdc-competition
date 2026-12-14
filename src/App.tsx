@@ -1227,7 +1227,7 @@ function AdminCandidates({
                 {candidate.requestedNumber && <small>Proposé : {candidate.requestedNumber}</small>}
                 <input className="reason-input" placeholder="Numéro officiel" maxLength={32} pattern="[A-Za-z0-9][A-Za-z0-9._/-]{0,31}" value={candidateNumbers[candidate.id] ?? candidate.number ?? candidate.requestedNumber ?? ""} onChange={(event) => setCandidateNumbers({ ...candidateNumbers, [candidate.id]: event.target.value })} />
                 <input className="reason-input" placeholder="Motif du numéro (min. 5 caractères)" value={numberReasons[candidate.id] ?? ""} maxLength={500} onChange={(event) => setNumberReasons({ ...numberReasons, [candidate.id]: event.target.value })} />
-                <button className="button button-quiet candidate-status-action" disabled={(numberReasons[candidate.id] ?? "").trim().length < 5 || savingNumberId === candidate.id} onClick={() => void saveCandidateNumber(candidate)}>
+                <button className="button button-quiet candidate-status-action" disabled={!/^[A-Za-z0-9][A-Za-z0-9._/-]{0,31}$/.test(candidateNumbers[candidate.id] ?? candidate.number ?? candidate.requestedNumber ?? "") || (numberReasons[candidate.id] ?? "").trim().length < 5 || savingNumberId === candidate.id} onClick={() => void saveCandidateNumber(candidate)}>
                   {savingNumberId === candidate.id ? "Enregistrement…" : "Enregistrer le numéro"}
                 </button>
                 <span className={`status-pill status-${candidate.status}`}>{statusLabels[candidate.status]}</span>
@@ -1299,9 +1299,9 @@ function AdminScores({
             <label>Type<select value={kind} onChange={(event) => setKind(event.target.value as "votes" | "tickets")}><option value="votes">Voix</option><option value="tickets">Billets</option></select></label>
             <label className="full-span">Quantité à attribuer ou retirer<input type="number" step="1" required value={delta} onChange={(event) => setDelta(event.target.value)} placeholder="Ex. 10 ou -2 pour retirer" /></label>
             <label className="full-span">Référence M-Pesa <span className="optional">(facultative, mais unique)</span><input value={reference} onChange={(event) => setReference(event.target.value)} maxLength={120} /></label>
-            <label className="full-span">Motif de vérification / correction<textarea required minLength={5} maxLength={500} rows={3} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
+            <label className="full-span">Motif de vérification / correction<textarea required minLength={5} maxLength={500} rows={3} value={reason} onChange={(event) => setReason(event.target.value)} /><small>Motif de 5 à 500 caractères requis.</small></label>
             <label className="full-span check-label"><input type="checkbox" checked={closedCorrection} onChange={(event) => setClosedCorrection(event.target.checked)} /> Correction exceptionnelle après la clôture (motif obligatoire et auditée)</label>
-            <button className="button button-gold full-span" disabled={!candidateId || Number(delta) === 0}>Enregistrer l’opération <Check size={16} /></button>
+            <button className="button button-gold full-span" disabled={!candidateId || !delta.trim() || !Number.isInteger(Number(delta)) || Number(delta) === 0 || reason.trim().length < 5}>Enregistrer l’opération <Check size={16} /></button>
           </form>
         </div>
         <div className="admin-panel score-rates">
@@ -1411,8 +1411,8 @@ function AdminPlanning({
             <label>Ouverture<input required type="datetime-local" value={windowForm.opensAt} onChange={(event) => setWindowForm({ ...windowForm, opensAt: event.target.value })} /></label>
             <label>Clôture<input required type="datetime-local" value={windowForm.closesAt} onChange={(event) => setWindowForm({ ...windowForm, closesAt: event.target.value })} /></label>
             <label className="full-span">Fuseau horaire<input required value={windowForm.timezone} onChange={(event) => setWindowForm({ ...windowForm, timezone: event.target.value })} placeholder="Africa/Kinshasa" /><small>Ex. Africa/Kinshasa · vérifié par la base de données</small></label>
-            <label className="full-span">Motif<textarea required minLength={5} value={windowForm.reason} onChange={(event) => setWindowForm({ ...windowForm, reason: event.target.value })} rows={2} /></label>
-            <button className="button button-gold full-span">Enregistrer la période</button>
+            <label className="full-span">Motif<textarea required minLength={5} maxLength={500} value={windowForm.reason} onChange={(event) => setWindowForm({ ...windowForm, reason: event.target.value })} rows={2} /><small>Motif de 5 à 500 caractères requis.</small></label>
+            <button className="button button-gold full-span" disabled={!windowForm.opensAt || !windowForm.closesAt || !windowForm.timezone.trim() || windowForm.reason.trim().length < 5}>Enregistrer la période</button>
           </form>
         </div>
         <div className="admin-panel">
@@ -1420,8 +1420,8 @@ function AdminPlanning({
           <form className="form-grid compact-form" onSubmit={(event) => void savePerformance(event)}>
             <label className="full-span">Candidat<select required value={performanceForm.candidateId} onChange={(event) => setPerformanceForm({ ...performanceForm, candidateId: event.target.value })}><option value="">Choisir un candidat</option>{candidates.filter((candidate) => candidate.status !== "pending" && candidate.status !== "disabled").map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.number ?? "—"} · {candidate.name}</option>)}</select></label>
             <label className="full-span">Date et heure de prestation<input required type="datetime-local" value={performanceForm.scheduledAt} onChange={(event) => setPerformanceForm({ ...performanceForm, scheduledAt: event.target.value })} /><small>Heure saisie dans le fuseau « {windowForm.timezone} » configuré ci-dessus.</small></label>
-            <label className="full-span">Motif<textarea required minLength={5} value={performanceForm.reason} onChange={(event) => setPerformanceForm({ ...performanceForm, reason: event.target.value })} rows={2} /></label>
-            <button className="button button-gold full-span" disabled={!performanceForm.candidateId}>Enregistrer l’horaire</button>
+            <label className="full-span">Motif<textarea required minLength={5} maxLength={500} value={performanceForm.reason} onChange={(event) => setPerformanceForm({ ...performanceForm, reason: event.target.value })} rows={2} /><small>Motif de 5 à 500 caractères requis.</small></label>
+            <button className="button button-gold full-span" disabled={!performanceForm.candidateId || !performanceForm.scheduledAt || performanceForm.reason.trim().length < 5}>Enregistrer l’horaire</button>
           </form>
         </div>
       </div>
@@ -1476,16 +1476,16 @@ function AdminJury({
           <form className="form-grid compact-form" onSubmit={(event) => void saveScore(event)}>
             <label className="full-span">Candidat<select required value={scoreCandidateId} onChange={(event) => setScoreCandidateId(event.target.value)}><option value="">Choisir un candidat</option>{candidates.filter((candidate) => candidate.status !== "pending").map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.number ?? "—"} · {candidate.name}</option>)}</select></label>
             <label className="full-span">Note sur 50<input required type="number" min="0" max="50" step="0.01" value={score} onChange={(event) => setScore(event.target.value)} /></label>
-            <label className="full-span">Motif / référence de délibération<textarea required minLength={5} value={reason} onChange={(event) => setReason(event.target.value)} rows={3} /></label>
-            <button className="button button-gold full-span" disabled={!scoreCandidateId}>Enregistrer la note</button>
+            <label className="full-span">Motif / référence de délibération<textarea required minLength={5} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} rows={3} /><small>Motif de 5 à 500 caractères requis.</small></label>
+            <button className="button button-gold full-span" disabled={!scoreCandidateId || !score.trim() || !Number.isFinite(Number(score)) || Number(score) < 0 || Number(score) > 50 || reason.trim().length < 5}>Enregistrer la note</button>
           </form>
         </div>
         <div className="admin-panel"><div className="panel-title"><Trophy size={17} /><h3>Décision d’égalité</h3></div>
           <form className="form-grid compact-form" onSubmit={(event) => void saveTie(event)}>
             <label className="full-span">Candidat prioritaire<select required value={tieCandidateId} onChange={(event) => setTieCandidateId(event.target.value)}><option value="">Choisir un candidat</option>{candidates.filter((candidate) => candidate.status !== "pending").map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.number ?? "—"} · {candidate.name}</option>)}</select></label>
             <label className="full-span">Priorité de départage<input required type="number" min="1" step="1" value={priority} onChange={(event) => setPriority(event.target.value)} placeholder="1 = premier" /></label>
-            <label className="full-span">Justification<textarea required minLength={5} value={tieReason} onChange={(event) => setTieReason(event.target.value)} rows={3} /></label>
-            <button className="button button-outline-dark full-span" disabled={!tieCandidateId}>Enregistrer le départage</button>
+            <label className="full-span">Justification<textarea required minLength={5} maxLength={500} value={tieReason} onChange={(event) => setTieReason(event.target.value)} rows={3} /><small>Justification de 5 à 500 caractères requise.</small></label>
+            <button className="button button-outline-dark full-span" disabled={!tieCandidateId || !priority.trim() || !Number.isInteger(Number(priority)) || Number(priority) < 1 || tieReason.trim().length < 5}>Enregistrer le départage</button>
           </form>
         </div>
       </div>
@@ -1550,8 +1550,8 @@ function AdminResults({
         <div className="admin-panel publish-card"><div className="panel-title"><ShieldCheck size={17} /><h3>Publier les résultats</h3></div>
           <p>Vérifiez les notes du jury et les opérations avant publication. Le classement du public ne change pas silencieusement.</p>
           <form className="form-grid compact-form" onSubmit={(event) => void publish(event)}>
-            <label className="full-span">Motif / référence de décision<textarea required minLength={5} value={reason} onChange={(event) => setReason(event.target.value)} rows={3} /></label>
-            <button className="button button-gold full-span">Publier une nouvelle version</button>
+            <label className="full-span">Motif / référence de décision<textarea required minLength={5} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} rows={3} /><small>Motif de 5 à 500 caractères requis.</small></label>
+            <button className="button button-gold full-span" disabled={reason.trim().length < 5}>Publier une nouvelle version</button>
           </form>
         </div>
         <div className="admin-panel"><div className="panel-title"><ArrowDownToLine size={17} /><h3>Exporter les données</h3></div>
